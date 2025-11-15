@@ -1,0 +1,11 @@
+﻿Name,DataType,Address,Retain,Constant,Comment
+boStart_IN,Bool,%I0.0,FALSE,FALSE,Bouton Start
+boStop_IN,Bool,%I0.1,FALSE,FALSE,Bouton Stop
+boEStop_IN,Bool,%I0.2,FALSE,FALSE,Arrêt d'urgence
+boModeAuto_IN,Bool,%I0.3,FALSE,FALSE,Sélecteur Mode Auto
+boReset_IN,Bool,%I0.4,FALSE,FALSE,Reset défaut
+boPE_In_IN,Bool,%I0.5,FALSE,FALSE,Détecteur entrée
+boPE_Out_IN,Bool,%I0.6,FALSE,FALSE,Détecteur sortie
+boMotorRun_OUT,Bool,%Q0.0,FALSE,FALSE,Commande moteur RUN
+boFault_OUT,Bool,%Q0.1,FALSE,FALSE,Voyant défaut
+boFwd_OUT,Bool,%Q0.2,FALSE,FALSE,Direction avant (option)

@@ -1,0 +1,25 @@
+// DB "Variables" — Déclaration (SCL)
+// Contient états, latch, compteur, mémoire de front, et temporisateurs IEC (TON)
+
+{ S7_Optimized_Access := 'TRUE' }
+
+DATA_BLOCK "Variables"
+{ S7_SetPoint := 'false' }
+VERSION : 0.1
+
+VAR
+    inState        : INT := 0;      // 0=STOP, 1=RUN, 2=STOPPING, 3=FAULT
+    boRunLatch     : BOOL := FALSE; // Mémorisation RUN
+    boFault        : BOOL := FALSE; // Défaut global
+    diPieceCount   : DINT := 0;     // Compteur pièces
+    boPEOut_prev   : BOOL := FALSE; // Mémoire pour front sur PE_Out
+END_VAR
+
+VAR
+    // Temporisateurs IEC (instances de FB TON)
+    tiStartHold    : TON;           // anti-rebond START
+    tiStopDelay    : TON;           // arrêt doux
+    tiJam          : TON;           // bourrage
+END_VAR
+BEGIN
+END_DATA_BLOCK

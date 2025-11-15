@@ -1,0 +1,112 @@
+// OB1 — Programme Convoyeur (SCL) — V17 S7-1200
+// Structure par REGIONS / machine à états / timers IEC
+
+VAR_TEMP
+    edgePEOut : BOOL;
+    boRunCmd  : BOOL;
+END_VAR
+
+REGION LECTURE_DES_ENTREES
+    // Les tags entrées/sorties sont dans la table "Hardware_IO"
+    // Ex : "Hardware_IO".boStart_IN
+    // Rien à faire ici si vous utilisez directement les tags dans la logique.
+END_REGION ;
+
+REGION LOGIQUE_CONVOYEUR
+    // Raccourcis de lecture
+    // (on lit via la table de tags pour garder le code lisible)
+    // E‑Stops et sécurité
+    IF "Hardware_IO".boEStop_IN THEN
+        boRunCmd := FALSE;
+        "Variables".inState    := 0;      // STOP
+        "Variables".boRunLatch := FALSE;
+        // reset des timers
+        "Variables".tiStartHold( IN := FALSE, PT := T#0S );
+        "Variables".tiStopDelay( IN := FALSE, PT := T#0S );
+        "Variables".tiJam( IN := FALSE, PT := T#0S );
+        "Variables".boFault := TRUE;
+    END_IF;
+
+    // Gestion Reset défaut
+    IF "Variables".boFault AND "Hardware_IO".boReset_IN AND NOT "Hardware_IO".boEStop_IN THEN
+        "Variables".boFault := FALSE;
+        "Variables".inState := 0;         // retour STOP
+    END_IF;
+
+    // Latch RUN (Start/Stop) si pas de défaut
+    IF NOT "Variables".boFault AND NOT "Hardware_IO".boEStop_IN THEN
+        // AUTO : Start + ModeAuto
+        IF "Hardware_IO".boModeAuto_IN AND "Hardware_IO".boStart_IN THEN
+            "Variables".boRunLatch := TRUE;
+        END_IF;
+        // MANU : Start seul
+        IF (NOT "Hardware_IO".boModeAuto_IN) AND "Hardware_IO".boStart_IN THEN
+            "Variables".boRunLatch := TRUE;
+        END_IF;
+        // Stop ou Reset → relâche
+        IF "Hardware_IO".boStop_IN OR "Hardware_IO".boReset_IN THEN
+            "Variables".boRunLatch := FALSE;
+        END_IF;
+    END_IF;
+
+    // Machine à états
+    CASE "Variables".inState OF
+        0:  // STOP
+            boRunCmd := FALSE;
+
+            // Démarrage avec anti‑rebond 200 ms
+            IF "Variables".boRunLatch AND NOT "Variables".boFault AND NOT "Hardware_IO".boEStop_IN THEN
+                "Variables".tiStartHold( IN := TRUE, PT := T#200MS );
+                IF "Variables".tiStartHold.Q THEN
+                    "Variables".tiStartHold( IN := FALSE, PT := T#0S );
+                    "Variables".inState := 1; // RUN
+                END_IF;
+            ELSE
+                "Variables".tiStartHold( IN := FALSE, PT := T#0S );
+            END_IF;
+
+        1:  // RUN
+            boRunCmd := TRUE;
+
+            // Détection bourrage : entrée vue mais pas sortie sous 5 s
+            IF "Hardware_IO".boPE_In_IN AND NOT "Hardware_IO".boPE_Out_IN THEN
+                "Variables".tiJam( IN := TRUE, PT := T#5S );
+            ELSE
+                "Variables".tiJam( IN := FALSE, PT := T#0S );
+            END_IF;
+            IF "Variables".tiJam.Q THEN
+                "Variables".boFault := TRUE;
+                "Variables".inState := 3;    // FAULT
+            END_IF;
+
+            // Comptage pièce sur front montant de PE_Out
+            edgePEOut := "Hardware_IO".boPE_Out_IN AND (NOT "Variables".boPEOut_prev);
+            "Variables".boPEOut_prev := "Hardware_IO".boPE_Out_IN;
+            IF edgePEOut THEN
+                "Variables".diPieceCount := "Variables".diPieceCount + 1;
+            END_IF;
+
+            // Demande d'arrêt
+            IF (NOT "Variables".boRunLatch) OR "Hardware_IO".boStop_IN THEN
+                "Variables".inState := 2;    // STOPPING
+            END_IF;
+
+        2:  // STOPPING — arrêt doux 500 ms
+            "Variables".tiStopDelay( IN := TRUE, PT := T#500MS );
+            boRunCmd := NOT "Variables".tiStopDelay.Q;
+            IF "Variables".tiStopDelay.Q THEN
+                "Variables".tiStopDelay( IN := FALSE, PT := T#0S );
+                "Variables".inState := 0;    // STOP
+            END_IF;
+
+        3:  // FAULT — attendre RESET
+            boRunCmd := FALSE;
+            // Reset géré plus haut
+    END_CASE;
+END_REGION ;
+
+REGION ECRITURE_DES_SORTIES
+    "Hardware_IO".boMotorRun_OUT := boRunCmd AND NOT "Variables".boFault AND NOT "Hardware_IO".boEStop_IN;
+    "Hardware_IO".boFault_OUT    := "Variables".boFault;
+    "Hardware_IO".boFwd_OUT      := "Hardware_IO".boMotorRun_OUT; // toujours avant (option)
+END_REGION ;
